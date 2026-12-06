@@ -1,0 +1,35 @@
+name: Build OpenUU Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup MSVC (cl.exe + Windows SDK)
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build Windows binaries
+        shell: pwsh
+        run: .\scripts\build-windows.ps1
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenUU-Windows-x64
+          path: |
+            build/OpenUU-Windows-x64.zip
+            build/OpenUU-Windows-x64-Setup.exe
+          if-no-files-found: error
