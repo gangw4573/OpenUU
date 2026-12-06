@@ -107,6 +107,18 @@ public static class Win32Interop
     internal const uint ES_SYSTEM_REQUIRED = 0x00000001;
     internal const uint ES_DISPLAY_REQUIRED = 0x00000002;
 
+    // Privacy screen (WDA_EXCLUDEFROMCAPTURE requires Windows 10 2004+ / Windows 11)
+    internal const uint WDA_NONE = 0x00000000;
+    internal const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+    internal const uint LWA_ALPHA = 0x00000002;
+    internal const uint WM_HOTKEY = 0x0312;
+    internal const int WM_NCHITTEST = 0x0084;
+    internal const int HTTRANSPARENT = -1;
+    internal const uint MOD_ALT = 0x0001;
+    internal const uint MOD_CONTROL = 0x0002;
+    internal const uint MOD_NOREPEAT = 0x4000;
+    internal const uint VK_END = 0x23;
+
     // IME constants
     internal const uint CFS_POINT = 0x0002;
     internal const uint CFS_FORCE_POSITION = 0x0020;
@@ -266,6 +278,18 @@ public static class Win32Interop
 
     [DllImport("user32.dll")]
     internal static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
     [DllImport("user32.dll")]
     internal static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);

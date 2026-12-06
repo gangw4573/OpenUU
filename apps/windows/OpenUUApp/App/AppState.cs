@@ -20,6 +20,7 @@ public sealed class UserPrefsModel
     public bool SilentClick { get; set; } = true;
     public bool HoverCursor { get; set; } = true;
     public bool PreventSleep { get; set; } = true;
+    public bool PrivacyScreen { get; set; } = false;
     public bool ClipboardSync { get; set; } = true;
     public bool NotificationSync { get; set; } = true;
     public bool RemoteAudioSync { get; set; } = true;
@@ -53,6 +54,7 @@ public sealed class AppState : ObservableBase, IDisposable
     public MultiWindowCaptureManager CaptureManager { get; } = new();
     public InputInjector InputInjector { get; } = new();
     public SleepPreventer SleepPreventer { get; } = new();
+    public PrivacyScreenManager PrivacyScreen { get; } = new();
     public ClipboardSyncManager ClipboardSync { get; } = new();
     public NotificationBadgeMonitor NotificationMonitor { get; } = new();
     public ClientNotificationManager ClientNotificationManager { get; } = new();
@@ -344,6 +346,27 @@ public sealed class AppState : ObservableBase, IDisposable
         }
     }
 
+    private bool _privacyScreenDuringRemote;
+    public bool PrivacyScreenDuringRemote
+    {
+        get => _privacyScreenDuringRemote;
+        set
+        {
+            if (SetField(ref _privacyScreenDuringRemote, value))
+            {
+                _prefs.PrivacyScreen = value;
+                SavePrefs();
+                SyncPrivacyScreen();
+            }
+        }
+    }
+
+    private void SyncPrivacyScreen()
+    {
+        bool shouldEnable = IsHostRunning && ActiveStreamCount > 0 && _privacyScreenDuringRemote;
+        PrivacyScreen.SetActive(shouldEnable);
+    }
+
     private bool _mapCtrlToMacCommand = true;
     public bool MapCtrlToMacCommand
     {
@@ -619,6 +642,7 @@ public sealed class AppState : ObservableBase, IDisposable
         _silentClickMode = _prefs.SilentClick;
         _hoverCursorSync = _prefs.HoverCursor;
         _preventDisplaySleep = _prefs.PreventSleep;
+        _privacyScreenDuringRemote = _prefs.PrivacyScreen;
         _clipboardSyncEnabled = _prefs.ClipboardSync;
         _notificationSyncEnabled = _prefs.NotificationSync;
         _remoteAudioEnabled = _prefs.RemoteAudioSync;
@@ -877,7 +901,26 @@ public sealed class AppState : ObservableBase, IDisposable
         CaptureManager.OnTopologyChanged = items =>
         {
             ActiveStreamCount = items.Count;
+            SyncPrivacyScreen();
             HostBridge.SendWindowTopology(items);
+        };
+        PrivacyScreen.OnStatus = msg =>
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => StatusLog = L10n.F("host.log_prefix", msg));
+        };
+        PrivacyScreen.OnEmergencyExit = () =>
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (_privacyScreenDuringRemote)
+                {
+                    _privacyScreenDuringRemote = false;
+                    _prefs.PrivacyScreen = false;
+                    SavePrefs();
+                    OnPropertyChanged(nameof(PrivacyScreenDuringRemote));
+                }
+                StateMutated?.Invoke();
+            });
         };
         CaptureManager.OnStatus = msg =>
         {
@@ -1330,6 +1373,7 @@ public sealed class AppState : ObservableBase, IDisposable
         HostBridge.StopHost();
         SleepPreventer.SetEnabled(false);
         IsHostRunning = false;
+        SyncPrivacyScreen();
         _rawCoordStatus = "";
         CoordStatusText = L10n.T("host.coord_off");
         StatusLog = L10n.T("state.host_stopped");
@@ -1340,6 +1384,7 @@ public sealed class AppState : ObservableBase, IDisposable
     {
         CaptureManager.StopAll();
         ActiveStreamCount = 0;
+        SyncPrivacyScreen();
         HostBridge.SendWindowTopology(Array.Empty<WindowTopologyItem>());
         StatusLog = L10n.T("state.host_streams_stopped");
     }
@@ -1620,6 +1665,7 @@ public sealed class AppState : ObservableBase, IDisposable
         CaptureManager.AudioStreamer.Dispose();
         CaptureManager.Dispose();
         InputInjector.Dispose();
+        PrivacyScreen.Dispose();
         SleepPreventer.Dispose();
 
         foreach (var s in _sessions.Values)
